@@ -1,6 +1,7 @@
 {
   "title": "Ollama Overview",
   "uid": "ollama-overview",
+  "description": "Status of the local Ollama server and its models, read by ollama-exporter every 30 seconds. Hover over the info icon next to a panel title for an explanation. Chat response times, token counts and request counts are not available from this exporter.",
   "timezone": "browser",
   "schemaVersion": 39,
   "version": 1,
@@ -10,6 +11,7 @@
     {
       "id": 1,
       "title": "Ollama Server Status",
+      "description": "Whether Ollama answers requests to its API.\n\n- **UP**: Ollama responded to the latest check.\n- **DOWN**: Ollama did not respond. Chat will not work.\n- **No data**: the exporter itself is not running, or Prometheus cannot reach it.\n\n**How it is measured:** the exporter calls Ollama every 30 seconds, so a change can take up to about 45 seconds to appear. UP means the API responds; it does not prove that a model can generate a reply.",
       "type": "stat",
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
       "targets": [
@@ -27,10 +29,11 @@
     {
       "id": 2,
       "title": "Ollama Version",
+      "description": "Version of the Ollama server that is running.\n\n**Use it to** confirm an upgrade, or to check whether a change in behaviour started with a new version.\n\n**How it is measured:** read from Ollama every 30 seconds. After an upgrade, the old version can also be listed until the exporter restarts.",
       "type": "stat",
       "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
       "targets": [
-        { "expr": "ollama_version_info", "legendFormat": "{{version}}", "format": "table", "instant": true }
+        { "expr": "ollama_version_info", "legendFormat": "{{version}}", "instant": true }
       ],
       "fieldConfig": { "defaults": { "mappings": [] } },
       "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "textMode": "name" }
@@ -38,6 +41,7 @@
     {
       "id": 3,
       "title": "Total Models Available",
+      "description": "Number of models downloaded to disk and ready to be used. They are not necessarily loaded into memory.\n\n**Expected value:** 2 in this stack: the original Bielik model and `bielik-1.5b-chatml`, which is built from it. A lower number after the first start usually means the download has not finished.\n\n**Note:** if Ollama goes down, the last known value stays here. Check *Ollama Server Status* first.",
       "type": "stat",
       "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
       "targets": [
@@ -47,18 +51,21 @@
     {
       "id": 4,
       "title": "Currently Loaded Models",
+      "description": "Number of models held in memory, ready to answer without a loading delay.\n\n- **1**: a model is loaded. This is the maximum in this stack (`OLLAMA_MAX_LOADED_MODELS=1`).\n- **None**: no model is loaded. This is normal: Ollama unloads a model after 30 minutes without use. The next message takes longer because the model has to load again.\n\n**Note:** None is also shown when the exporter is not running, and the last known value stays when Ollama goes down. Check *Ollama Server Status* first.",
       "type": "stat",
       "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "fieldConfig": { "defaults": { "noValue": "None" } },
       "targets": [
         { "expr": "count(ollama_running_models)", "legendFormat": "loaded" }
       ]
     },
     {
       "id": 5,
-      "title": "Loaded Model Memory Usage",
+      "title": "Loaded Model Memory Usage (GPU only)",
+      "description": "GPU memory (VRAM) used by each loaded model.\n\n**Not available in this stack.** The exporter reports only GPU memory, and Ollama runs here on the CPU, so the value is always 0 and the exporter leaves it out. An empty panel is expected and does not mean that something is broken.\n\nThe panel fills in only if Ollama runs with a GPU. RAM used by a model on the CPU is not exported; use `podman stats ollama` to see it.",
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
-      "fieldConfig": { "defaults": { "unit": "bytes" } },
+      "fieldConfig": { "defaults": { "unit": "bytes", "noValue": "Not available: Ollama runs on the CPU, and only GPU memory is reported" } },
       "targets": [
         { "expr": "ollama_model_memory_bytes", "legendFormat": "{{model_name}}" }
       ]
@@ -66,9 +73,10 @@
     {
       "id": 6,
       "title": "Model Sizes on Disk",
+      "description": "Size of each downloaded model.\n\n**Use it to** see which models take the most space. The size is also a rough lower limit for the memory a model needs when loaded.\n\n**Note:** do not add the values up. `bielik-1.5b-chatml` is built from the original Bielik model and shares its files, so both show about 1.6 GiB but the space is used only once.",
       "type": "bargauge",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
-      "fieldConfig": { "defaults": { "unit": "bytes" } },
+      "fieldConfig": { "defaults": { "unit": "bytes", "min": 0, "color": { "mode": "fixed", "fixedColor": "blue" } } },
       "targets": [
         { "expr": "ollama_model_size_bytes", "legendFormat": "{{model_name}}", "instant": true }
       ]
@@ -76,6 +84,7 @@
     {
       "id": 7,
       "title": "Running Models (by name)",
+      "description": "Which models are loaded into memory right now, one row per model.\n\n- **model_name**: name of the loaded model.\n- **Value**: always 1, meaning loaded. It is not a number of requests or users.\n- **instance**, **job**: where Prometheus collected the data.\n\n**An empty table is normal** when no model has been used for 30 minutes. *Running* means loaded, not that a reply is being generated.",
       "type": "table",
       "gridPos": { "h": 6, "w": 12, "x": 0, "y": 12 },
       "targets": [
@@ -85,6 +94,7 @@
     {
       "id": 8,
       "title": "Model Info (family / quantization)",
+      "description": "Technical details of each downloaded model.\n\n- **family**: architecture the model is based on, for example llama.\n- **format**: file format; gguf is the usual one for Ollama.\n- **parameter_size**: number of parameters, for example 1.6B = 1.6 billion. More usually means better answers, but slower replies and more memory.\n- **quantization_level**: how strongly the model is compressed. Q8 keeps more precision; Q4 is smaller and faster but less exact.\n- **parent_model**: the model or file it was built from.\n- **Value**: always 1. It has no meaning of its own.",
       "type": "table",
       "gridPos": { "h": 6, "w": 12, "x": 12, "y": 12 },
       "targets": [
@@ -94,6 +104,7 @@
     {
       "id": 9,
       "title": "Exporter Scrape Duration (avg)",
+      "description": "Average time Ollama takes to answer the exporter's two status questions, over the last 5 minutes.\n\n- **list_models**: which models are on disk.\n- **list_running**: which models are loaded.\n\n**This is not the response time of the chat.** Expect a few milliseconds. A clear rise means Ollama or the machine is overloaded.\n\nThe chart is empty for the first minutes after a start, because an average needs several checks.",
       "type": "timeseries",
       "gridPos": { "h": 7, "w": 8, "x": 0, "y": 18 },
       "fieldConfig": { "defaults": { "unit": "s" } },
@@ -106,7 +117,8 @@
     },
     {
       "id": 10,
-      "title": "Scrape Success Rate",
+      "title": "Exporter Checks per Second (by result)",
+      "description": "How often the exporter checks Ollama, split by result. This is a rate, not a percentage.\n\n- **success**: all status questions were answered.\n- **error**: at least one failed. This line appears only after the first failure.\n\n**Expected value:** success at about 0.033 per second, which is one check every 30 seconds, and no error line. If error rises while success falls, Ollama is not responding.\n\nThese are the exporter's own checks, **not chat requests**. Chat requests are not counted anywhere.",
       "type": "timeseries",
       "gridPos": { "h": 7, "w": 8, "x": 8, "y": 18 },
       "fieldConfig": { "defaults": { "unit": "reqps" } },
@@ -117,6 +129,7 @@
     {
       "id": 11,
       "title": "Time Since Last Successful Scrape",
+      "description": "Age of the data on this dashboard: how long ago the exporter last read everything from Ollama successfully.\n\n**Expected value:** it moves between 0 and about 45 seconds. If it keeps growing, Ollama is not responding and the model panels show old data.\n\nA value of many years means the exporter has not had a single successful check since it started.",
       "type": "stat",
       "gridPos": { "h": 7, "w": 8, "x": 16, "y": 18 },
       "fieldConfig": { "defaults": { "unit": "s" } },
@@ -127,6 +140,7 @@
     {
       "id": 12,
       "title": "Exporter Build Info",
+      "description": "Details of the exporter, the program that reads data from Ollama and passes it to Prometheus. Useful mainly for troubleshooting.\n\n- **version**: version the exporter reports. It shows 1.0.0 although the image is 1.0.1, because the program reports a fixed number.\n- **ollama_host**: address of the Ollama server being checked.\n- **node_version**: version of Node.js the exporter runs on.\n- **Value**: always 1. It has no meaning of its own.",
       "type": "table",
       "gridPos": { "h": 4, "w": 24, "x": 0, "y": 25 },
       "targets": [
